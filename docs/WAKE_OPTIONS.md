@@ -1,71 +1,71 @@
-# Mac 睡眠、唤醒与 TapLaunch 的边界
+# Mac Sleep, Wake, and TapLaunch's Limits
 
-TapLaunch 能远程触发 Mac 应用的**前提**是：Mac 已经醒着、用户已登录图形会话、联网并且 iCloud Drive 正在同步。为了在离开电脑后仍然可达，先分清三种状态：
+TapLaunch can trigger Mac apps only when the **Mac is already awake, the user is logged into a graphical session, it is online, and iCloud Drive is syncing**. To stay reachable while you are away, first separate three states:
 
-| 状态 | TapLaunch 能否触发 | 说明 |
+| State | Can TapLaunch trigger? | Notes |
 | --- | --- | --- |
-| 锁屏，但系统未睡眠（已登录） | 通常可以 | `launchd` 用户会话仍在运行；应用动作通常能执行，但前台显示行为取决于 macOS 与锁屏状态，请按实际配置验证。 |
-| 系统睡眠（合盖或空闲睡眠） | 不能 | 睡眠时 iCloud 文件不会即时到达；唤醒后 iCloud 可能补同步，但 TapLaunch 的触发有时间窗口过滤，不能把它当作可靠的睡眠唤醒器。 |
-| 已关机 | 不能 | 网络无法让关机 Mac 自动执行应用动作；除非配合定时开机或智能插座。 |
+| Locked screen, system awake (logged in) | Usually yes | The `launchd` user session is still running, so app actions usually execute; foreground behavior depends on macOS and the lock state. Verify on your setup. |
+| System sleep (lid closed or idle sleep) | No | iCloud files do not arrive while asleep. iCloud may catch up after wake, but TapLaunch filters triggers by time window, so it is not a reliable sleep-wake mechanism. |
+| Powered off | No | No network signal can cause a powered-off Mac to run app actions unless you combine scheduled power-on or a smart plug. |
 
-**TapLaunch 不是 Wake-on-LAN 工具，也不能给 Mac 开机。** 它只负责在 Mac 已经可运行时，按你在手机上点的按钮执行本地白名单动作。
+**TapLaunch is not a Wake-on-LAN tool and cannot power on a Mac.** It only executes locally whitelisted actions once the Mac is already available. 中文版：[睡眠、唤醒与边界](zh-CN/WAKE_OPTIONS.md).
 
-## 让 Mac 保持可达的常见方案
+## Common Ways to Keep a Mac Reachable
 
-### 1. 不让 Mac 睡眠（最可靠）
+### 1. Prevent the Mac from sleeping (most reliable)
 
-- macOS 设置：接通电源时防止自动睡眠，或使用 Amphetamine、`caffeinate` 等工具按需保持唤醒。
-- 优点：iCloud 同步、TapLaunch、远程桌面、SSH 都随时可用。
-- 代价：耗电、发热；笔记本长期插电建议开启优化电池充电并注意温度。
+- macOS settings: prevent automatic sleep while connected to power, or use Amphetamine / `caffeinate` to keep the Mac awake as needed.
+- Pros: iCloud sync, TapLaunch, remote desktop, and SSH all remain available.
+- Cons: power use and heat; for a laptop kept plugged in, enable Optimized Battery Charging and watch temperature.
 
-适合：插电当作常开 AI agent 主机的 MacBook，或常开的 Mac mini / iMac。
+Good for: a plugged-in MacBook acting as an always-on AI agent host, or an always-on Mac mini / iMac.
 
-### 2. Wake-on-LAN（同一局域网内唤醒睡眠）
+### 2. Wake-on-LAN (wake from sleep on the same LAN)
 
-- Mac 设置中开启“唤醒以供网络访问”（Apple Silicon 笔记本在电池/电源选项中；台式机在能源设置中）。
-- iPhone 用支持 WoL 的 App 或局域网内设备发送魔法包，向 Mac 的 MAC 地址发送唤醒请求。
-- 限制：只能唤醒**睡眠**，不能给关机 Mac 开机；通常需要同一局域网，依赖路由器/睡眠代理，Wi-Fi 唤醒稳定性因环境而异。
-- 唤醒后 Mac 需要保持醒着足够久，才能收到 iCloud 同步并执行 TapLaunch 动作。
+- Enable "Wake for network access" in macOS (battery/power options on Apple Silicon laptops; energy settings on desktops).
+- From iPhone, use a WoL-capable app or a LAN device to send a magic packet to the Mac's MAC address.
+- Limits: wakes only from **sleep**, not from power-off; usually requires the same LAN and depends on the router/sleep proxy; Wi-Fi wake reliability varies by environment.
+- After wake, the Mac must stay awake long enough to receive iCloud sync and run the TapLaunch action.
 
-### 3. 家中常开设备转发（外网唤醒睡眠）
+### 3. An Always-On Home Device Relay (wake from sleep over the internet)
 
-Wake-on-LAN 魔法包不能直接穿越公网和大多数 VPN 隧道。如果确实需要从外网唤醒睡眠中的 Mac，可以在家里留一个常开设备（旧电脑、树莓派或带 WoL 功能的路由器）：
+Wake-on-LAN magic packets do not travel directly across the public internet or most VPN tunnels. If you really need to wake a sleeping Mac from outside the home, keep an always-on device at home (an old computer, Raspberry Pi, or WoL-capable router):
 
-- 手机通过 VPN/组网工具连接到家中常开设备；
-- 由常开设备在局域网里发送 WoL 包唤醒 Mac；
-- 随后再触发应用动作或连接远程桌面。
+- Connect the phone to the home device through a VPN/mesh tool;
+- Let the home device send the WoL packet on the local network to wake the Mac;
+- Then trigger app actions or connect via remote desktop.
 
-这条路线需要额外的硬件/网络维护，TapLaunch 本身不包含这部分。
+This adds hardware and network maintenance; TapLaunch does not include this part.
 
-### 4. 定时唤醒 / 开机（`pmset`）
+### 4. Scheduled Wake / Power-On (`pmset`)
 
-macOS 仍提供命令行定时调度：
+macOS still provides scheduled power commands:
 
 ```bash
-# 每天 8 点唤醒或开机（需要管理员权限；按实际需求调整）
+# Wake or power on at 08:00 every day (needs admin; adjust to your schedule)
 sudo pmset repeat wakeorpoweron MTWRFSU 08:00:00
 
-# 查看当前定时
+# View the current schedule
 pmset -g sched
 
-# 取消
+# Cancel
 sudo pmset repeat cancel
 ```
 
-适合作息规律、希望夜里休眠省电的场景。注意：插电时更可靠；开启 FileVault 的 Mac 开机后会停在解锁界面，用户登录前 launchd 的用户会话和 iCloud 同步不可用。
+Good for a regular routine when you want the Mac to sleep at night to save power. Notes: more reliable on power; a FileVault Mac stops at the unlock screen after power-on, and the user `launchd` session and iCloud sync are unavailable until login.
 
-### 5. 智能插座（仅部分台式机）
+### 5. Smart Plug (some desktops only)
 
-Mac mini 等支持“断电后自动开机”的台式机可以配合智能插座断电再上电；MacBook 有电池，断电不会自动关机，因此不适用。关机到登录前同样无法执行 TapLaunch 动作。
+A Mac mini or similar desktop that supports "start up automatically after a power failure" can be power-cycled with a smart plug; MacBooks have batteries and do not power off when the plug cuts power, so this does not apply. TapLaunch still cannot run before login.
 
-## 推荐组合
+## Recommended Combinations
 
-- **插电、随时可达优先**：方案 1（防止自动睡眠），必要时叠加方案 4 夜间定时休眠。
-- **想省电但接受偶尔延迟**：方案 4 定时 + 方案 2 局域网 WoL，再配合 TapLaunch 做应用级恢复。
-- **真正需要外网唤醒睡眠中的 Mac**：方案 3，用家中常开设备代发 WoL；TapLaunch 仍只负责唤醒后的应用动作，而不是电源管理。
+- **Plugged in, always reachable first**: option 1 (prevent automatic sleep), optionally combined with option 4 for scheduled overnight sleep.
+- **Save power and accept occasional delay**: option 4 schedule + option 2 LAN WoL, then let TapLaunch handle app-level recovery.
+- **Truly wake a sleeping Mac from outside home**: option 3, an always-on home relay for WoL. TapLaunch still handles only post-wake app actions, not power management.
 
-## 和 TapLaunch 的关系
+## Relationship to TapLaunch
 
-如果 Mac 处于睡眠或关机状态，在 iPhone 上点 TapLaunch 快捷指令不会立即生效。iCloud 文件可能在 Mac 稍后醒来后同步到本地，但 TapLaunch 的 helper 只接受修改时间在近几分钟内的事件，旧文件变化通常会被跳过；请不要把 TapLaunch 当作可靠的“远程开机/睡眠唤醒”方案。
+If the Mac is asleep or off, tapping a TapLaunch shortcut on iPhone will not take effect immediately. The iCloud file may sync later when the Mac wakes, but the helper accepts only events with a recent modification time (a few minutes), so old file changes are usually skipped. Do not treat TapLaunch as a reliable "remote power-on / sleep wake" solution.
 
-需要远程开机或唤醒时，请使用上面对应的电源方案，并确认 Mac 醒来后已经登录、联网、iCloud Drive 同步正常，再依赖 TapLaunch 重新拉起 AI 助手或其他应用。
+For remote power-on or wake, use the power options above, then make sure the Mac is awake, logged in, online, and syncing iCloud Drive before relying on TapLaunch to relaunch your AI assistant or other apps.

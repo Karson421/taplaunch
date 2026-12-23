@@ -54,11 +54,11 @@ import ApplicationServices
     }
 
     static func request(_ item: LibraryItem) async throws -> String {
-        guard AXIsProcessTrusted() else { throw Problem("请先允许 TapLaunch 使用辅助功能。") }
+        guard AXIsProcessTrusted() else { throw Problem(L("Allow TapLaunch to use Accessibility first.")) }
         let matches = try await Task.detached { try Engine().library().filter { $0.name == item.name } }.value
-        guard matches == [item] else { throw Problem("名称重复或指令已变化，请刷新后核对。") }
+        guard matches == [item] else { throw Problem(L("The name is duplicated or the shortcut changed. Refresh and check again.")) }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier:"com.apple.shortcuts") else {
-            throw Problem("找不到快捷指令 App")
+            throw Problem(L("The Shortcuts app could not be found."))
         }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
@@ -74,7 +74,7 @@ import ApplicationServices
             }
         }
         guard let window = try await wait(libraryWindow) else {
-            throw Problem("未找到资料库窗口。请打开「所有快捷指令」后重试。")
+            throw Problem(L("Library window not found. Open All Shortcuts and try again."))
         }
         AXUIElementPerformAction(window,kAXRaiseAction as CFString)
         func focused() -> Bool {
@@ -83,11 +83,11 @@ import ApplicationServices
         }
         guard try await wait({ focused() ? true : nil }) != nil,
               let field = nodes(window).first(where:{ text($0,kAXSubroleAttribute) == "AXSearchField" }) else {
-            throw Problem("无法聚焦快捷指令资料库。")
+            throw Problem(L("Could not focus the Shortcuts library."))
         }
         AXUIElementSetAttributeValue(field,kAXFocusedAttribute as CFString,kCFBooleanTrue)
         guard AXUIElementSetAttributeValue(field,kAXValueAttribute as CFString,item.name as CFString) == .success else {
-            throw Problem("无法输入搜索名称，请在快捷指令中手动搜索。")
+            throw Problem(L("Could not enter the search name. Search manually in Shortcuts."))
         }
         func target() -> AXUIElement? {
             guard focused(), text(field,kAXValueAttribute) == item.name else { return nil }
@@ -96,7 +96,7 @@ import ApplicationServices
         }
         try await Task.sleep(for:.milliseconds(350))
         guard try await wait(target) != nil else {
-            throw Problem("没有找到唯一匹配的快捷指令，请切到「所有快捷指令」再试。")
+            throw Problem(L("No unique matching shortcut was found. Switch to All Shortcuts and try again."))
         }
         func key(_ code: CGKeyCode) {
             guard focused() else { return }
@@ -128,7 +128,7 @@ import ApplicationServices
             try await Task.sleep(for:.milliseconds(180))
         }
         guard let card = target(), rightClick(card,app:app,root:root) else {
-            throw Problem("无法确认目标卡片的位置，请确保快捷指令窗口在前台。")
+            throw Problem(L("Could not confirm the target card position. Make sure the Shortcuts window is in front."))
         }
         func command() -> AXUIElement? {
             guard selectedCard() != nil else { return nil }
@@ -137,7 +137,7 @@ import ApplicationServices
         }
         guard let action = try await wait(command),
               AXUIElementPerformAction(action,kAXPressAction as CFString) == .success else {
-            throw Problem("未能核实菜单选择，已停止。请核对指令名称。")
+            throw Problem(L("Could not verify the menu selection; stopped. Check the shortcut name."))
         }
         func confirmation() -> Bool? {
             guard let dialog:AXUIElement = value(root,kAXFocusedWindowAttribute) else { return nil }
@@ -146,7 +146,7 @@ import ApplicationServices
                   elements.contains(where:{text($0,kAXIdentifierAttribute) == "action-button-2"}) else {return nil}
             return true
         }
-        guard try await wait(confirmation) != nil else { throw Problem("未能验证系统确认框，请核对快捷指令窗口。") }
-        return "请核对「\(item.name)」并在系统窗口中确认删除。"
+        guard try await wait(confirmation) != nil else { throw Problem(L("Could not verify the system confirmation dialog. Check the Shortcuts window.")) }
+        return Lf("Check “%@” and confirm deletion in the system window.", item.name)
     }
 }

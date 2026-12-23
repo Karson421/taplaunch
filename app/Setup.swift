@@ -30,14 +30,16 @@ struct Setup: View {
         Task {
             for (index, b) in batch.enumerated() {
                 let export = b.shortcutName(appName: title)
-                progress = "正在配置 \(index + 1) / \(batch.count)   ·   \(b.name)"
+                progress = Lf("Setting up %d of %d · %@", index + 1, batch.count, b.name)
                 do {
                     try await Task.detached { try Engine().install(b) }.value
                     installed.append(b)
                     let file = try await Task.detached { try Engine().sign(b, shortcutName: export) }.value
                     files.append(file)
                 } catch {
-                    let hint = installed.contains(b) ? "监听已安装，可在该按钮下重试生成快捷指令。" : "未能安装监听。"
+                    let hint = installed.contains(b)
+                        ? L("Listener installed; retry generating the shortcut from this button.")
+                        : L("Could not install the listener.")
                     failure = "\(b.name) · \(hint)\n\(error.localizedDescription)"
                     break
                 }
@@ -49,12 +51,12 @@ struct Setup: View {
 
     var headerSymbol: String { working ? "wand.and.stars" : complete ? (failure.isEmpty ? "checkmark.seal.fill" : "exclamationmark.triangle.fill") : "sparkles" }
     var headerTint: Color { working ? Theme.accent : complete ? (failure.isEmpty ? Theme.success : Theme.warning) : Theme.accent }
-    var headerTitle: String { working ? "正在配置" : complete ? "添加到快捷指令" : "创建打开应用的快捷指令" }
+    var headerTitle: String { working ? L("Setting Up") : complete ? L("Add to Shortcuts") : L("Create Shortcuts to Open Apps") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             SheetHeader(symbol: headerSymbol, title: headerTitle,
-                        subtitle: working ? "正在安装监听并生成带 Apple 签名的快捷指令，请稍候。" : complete ? "Mac 端配置已完成，最后一步在系统窗口中确认。" : "默认每个应用生成一条独立的打开指令，也可以把多个应用组合成一条。",
+                        subtitle: working ? L("Installing the listener and generating Apple-signed shortcuts. Please wait.") : complete ? L("Mac setup is complete. Confirm the final step in the system window.") : L("By default each app gets its own Open shortcut, or you can combine several apps into one."),
                         tint: headerTint)
 
             if working {
@@ -65,7 +67,7 @@ struct Setup: View {
                         Spacer()
                     }
                     ProgressView().progressViewStyle(.linear).tint(Theme.accent)
-                    Text("正在依次创建触发文件、安装后台监听并请求 Apple 校验快捷指令。")
+                    Text(L("Creating trigger files, installing the background listener, and requesting Apple validation for the shortcuts."))
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 .padding(20)
@@ -87,9 +89,9 @@ struct Setup: View {
                 if !files.isEmpty {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success)
-                        Text(files.count == 1 ? "已生成 1 条快捷指令" : "已生成 \(files.count) 条快捷指令").font(.system(size: 13.5, weight: .semibold))
+                        Text(files.count == 1 ? L("Generated 1 shortcut") : Lf("Generated %d shortcuts", files.count)).font(.system(size: 13.5, weight: .semibold))
                         Spacer()
-                        Text("在系统窗口点「添加快捷指令」").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        Text(L("Click Add Shortcut in the system window")).font(.system(size: 11.5)).foregroundStyle(.secondary)
                     }
                     ScrollView {
                         VStack(spacing: 8) {
@@ -102,10 +104,10 @@ struct Setup: View {
                                     .frame(width: 34, height: 34)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(file.deletingPathExtension().lastPathComponent).font(.system(size: 12.5, weight: .semibold)).lineLimit(2)
-                                        Text("第 \(index + 1) 条").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                                        Text(Lf("Shortcut %d", index + 1)).font(.system(size: 10.5)).foregroundStyle(.tertiary)
                                     }
                                     Spacer()
-                                    Button(opened.contains(file) ? "重新打开" : "打开导入") { present(file) }
+                                    Button(opened.contains(file) ? L("Open Again") : L("Open to Import")) { present(file) }
                                         .buttonStyle(TintButtonStyle(tint: Theme.accent))
                                 }
                                 .padding(.horizontal, 12).padding(.vertical, 9)
@@ -116,28 +118,28 @@ struct Setup: View {
                     }
                     .frame(maxHeight: 240)
                     if files.count > 1 {
-                        Text("请逐条在系统窗口点「打开导入」并添加到快捷指令。完成后点击「完成」。")
+                        Text(L("For each file, click Open to Import in the system window and add it to Shortcuts. Then click Done."))
                             .font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                 }
                 HStack {
                     Spacer()
-                    Button("完成") { finished(installed.last) }
+                    Button(L("Done")) { finished(installed.last) }
                         .buttonStyle(GradientButtonStyle(height: 38))
                         .keyboardShortcut(.defaultAction)
                 }
             } else {
                 if selection.count > 1 {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("创建方式").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
-                        Picker("创建方式", selection: $grouped) {
-                            Text("每个应用一条").tag(false)
-                            Text("组合成一条").tag(true)
+                        Text(L("Creation Mode")).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
+                        Picker(L("Creation Mode"), selection: $grouped) {
+                            Text(L("One per app")).tag(false)
+                            Text(L("Combine into one")).tag(true)
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
                         if grouped {
-                            TextField("组合名称（可选）", text: $name)
+                            TextField(L("Group name (optional)"), text: $name)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 14, weight: .medium))
                                 .padding(.horizontal, 12).frame(height: 38)
@@ -166,7 +168,7 @@ struct Setup: View {
                                             .lineLimit(1)
                                             .truncationMode(.middle)
                                     } else {
-                                        Label("已有按钮，将跳过", systemImage: "checkmark.circle").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                                        Label(L("Already has a button; will be skipped"), systemImage: "checkmark.circle").font(.system(size: 11.5)).foregroundStyle(.secondary)
                                     }
                                 }
                             }
@@ -177,7 +179,7 @@ struct Setup: View {
                         if grouped, let item = batch.first {
                             HStack(spacing: 10) {
                                 Image(systemName: "link").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
-                                Text("将生成").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                                Text(L("Will generate")).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                                 Text(item.shortcutName(appName: title)).font(.system(size: 12.5, weight: .bold)).foregroundStyle(Theme.accent).lineLimit(1).truncationMode(.middle)
                                 Spacer(minLength: 0)
                             }
@@ -190,25 +192,25 @@ struct Setup: View {
                 .frame(maxHeight: min(260, CGFloat(selection.count) * 56 + (grouped ? 52 : 2)))
 
                 if batch.isEmpty {
-                    Label("已配置相同的打开动作。请在左侧查看或启用已有按钮。", systemImage: "info.circle.fill")
+                    Label(L("The same Open action is already configured. View or enable the existing button on the left."), systemImage: "info.circle.fill")
                         .font(.system(size: 12.5, weight: .medium)).foregroundStyle(.secondary)
                 } else if !batch.allSatisfy(\.valid) {
-                    Label("组合名称最多 60 个字符，不能包含 / 或 :", systemImage: "exclamationmark.triangle.fill")
+                    Label(L("Group name must be at most 60 characters and cannot contain / or :"), systemImage: "exclamationmark.triangle.fill")
                         .font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.danger)
                 } else {
                     HStack(alignment: .top, spacing: 7) {
                         Image(systemName: "info.circle.fill").font(.system(size: 11)).foregroundStyle(Theme.accent).padding(.top, 1)
-                        Text("确认后将安装 \(batch.count) 个监听，自动命名并生成 \(batch.count) 条快捷指令。Apple 会通过 iCloud 校验副本。首次导入需在系统窗口点「添加快捷指令」。")
+                        Text(Lf("After confirming, TapLaunch will install %d listener(s), name the buttons automatically, and generate %d shortcut(s). Apple validates copies through iCloud. For the first import, click Add Shortcut in the system window.", batch.count, batch.count))
                             .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
 
                 HStack(spacing: 10) {
                     Spacer()
-                    Button("取消") { finished(nil) }
+                    Button(L("Cancel")) { finished(nil) }
                         .buttonStyle(TintButtonStyle(tint: .secondary))
                         .keyboardShortcut(.cancelAction)
-                    Button("确认并配置") { create() }
+                    Button(L("Confirm and Configure")) { create() }
                         .buttonStyle(GradientButtonStyle(height: 38))
                         .keyboardShortcut(.defaultAction)
                         .disabled(batch.isEmpty || !batch.allSatisfy(\.valid))

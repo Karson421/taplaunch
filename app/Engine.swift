@@ -8,7 +8,12 @@ struct ButtonSpec: Codable, Identifiable, Equatable {
     var enabled = true
     var debounceSeconds = 10
     var operation: String {
-        ["open":"打开", "close":"退出", "restart":"重启"][mode] ?? mode
+        switch mode {
+        case "open": return L("Open")
+        case "close": return L("Quit")
+        case "restart": return L("Restart")
+        default: return mode
+        }
     }
 
     func shortcutName(appName: (String) -> String) -> String {
@@ -26,7 +31,7 @@ struct ButtonSpec: Codable, Identifiable, Equatable {
         var short = safe(prefix + names.joined(separator:" + "))
         if short.utf8.count <= 210 { return short }
         while short.utf8.count > 175 { short.removeLast() }
-        return short + "…" + (names.count > 1 ? "（共\(names.count) 个应用）" : "")
+        return short + "…" + (names.count > 1 ? " " + Lf("(%d apps)", names.count) : "")
     }
     var valid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
@@ -77,7 +82,7 @@ struct Engine {
         try p.run()
         let msg = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         p.waitUntilExit()
-        guard p.terminationStatus == 0 else { throw Problem(msg.isEmpty ? "操作失败：\(path)" : msg) }
+        guard p.terminationStatus == 0 else { throw Problem(msg.isEmpty ? Lf("Operation failed: %@", path) : msg) }
         return msg
     }
     func active(_ name: String) -> Bool {
@@ -200,14 +205,14 @@ struct Engine {
                 b.enabled = false
                 try install(b)
             }
-            guard b.valid, b.id == u.lastPathComponent else { throw Problem("按钮配置损坏") }
+            guard b.valid, b.id == u.lastPathComponent else { throw Problem(L("Button configuration is damaged")) }
             return b
         }.sorted { $0.name < $1.name }
         try reconcile(items)
         return items
     }
     func prepare(_ b: ButtonSpec, at d: URL) throws -> URL {
-        guard b.valid else { throw Problem("请填写名称并选择应用") }
+        guard b.valid else { throw Problem(L("Enter a name and choose at least one app")) }
         try mkdir(d)
         let helper = d.appendingPathComponent("TapLaunch Helper")
         try Data(contentsOf: resources.appendingPathComponent("TapLaunch Helper")).write(to: helper, options: .atomic)
@@ -224,17 +229,17 @@ struct Engine {
         return try run(prepare(copy, at:tmp).path, ["live",b.id])
     }
     func remove(_ b: ButtonSpec) throws {
-        guard b.valid else { throw Problem("无效按钮") }
+        guard b.valid else { throw Problem(L("Invalid button")) }
         try stop(label(b))
         if exists(plist(b)) { try fm.removeItem(at:plist(b)) }
         if exists(dir(b)) { try fm.removeItem(at:dir(b)) }
         try cleanupUnusedHelper()
     }
     func install(_ b: ButtonSpec) throws {
-        guard b.valid else { throw Problem("无效按钮") }
+        guard b.valid else { throw Problem(L("Invalid button")) }
         let d = dir(b), path = trigger(b)
         if b.enabled {
-            guard exists(cloud) else { throw Problem("请先开启 iCloud 云盘并在快捷指令中保存一次文件") }
+            guard exists(cloud) else { throw Problem(L("Turn on iCloud Drive and save a file once from Shortcuts first")) }
             try mkdir(folder)
             if !exists(path) { try Data().write(to:path,options:.withoutOverwriting) }
         }
@@ -284,11 +289,11 @@ struct Engine {
         }
     }
     func sign(_ b: ButtonSpec, shortcutName: String) throws -> URL {
-        guard b.valid else { throw Problem("无效按钮") }
+        guard b.valid else { throw Problem(L("Invalid button")) }
         let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try mkdir(tmp)
         defer { try? fm.removeItem(at:tmp) }
-        guard !shortcutName.isEmpty, !shortcutName.contains("/") else { throw Problem("快捷指令名称无效") }
+        guard !shortcutName.isEmpty, !shortcutName.contains("/") else { throw Problem(L("Invalid shortcut name")) }
         let input = tmp.appendingPathComponent(shortcutName + ".shortcut")
         let out = dir(b).appendingPathComponent("Export")
         try mkdir(out)

@@ -2,7 +2,7 @@
 
 **把 iPhone 快捷指令变成 Mac 的按需远程启动器。** 点一下手机按钮，通过你自己的 iCloud Drive 唤醒 Mac 上的 AI 助手或任何预先批准的应用——不用装 iPhone App、没有服务器、Mac 上也没有常驻后台进程。
 
-**简体中文** · [English](README.md) · [架构原理](docs/ARCHITECTURE.md) · [开发指南](docs/DEVELOPMENT.md) · [方案对比](docs/LANDSCAPE.md) · [睡眠与唤醒](docs/WAKE_OPTIONS.md)
+**简体中文** · [English](README.md) · [架构原理](docs/zh-CN/ARCHITECTURE.md) · [开发指南](docs/zh-CN/DEVELOPMENT.md) · [方案对比](docs/zh-CN/LANDSCAPE.md) · [睡眠与唤醒](docs/zh-CN/WAKE_OPTIONS.md)
 
 ---
 
@@ -17,7 +17,7 @@ Mac 上可能长期跑着 AI 助手、编程 Agent 和一堆日常应用。你�
 
 TapLaunch 的做法很轻：**iPhone 快捷指令写入一个 iCloud 文件 → macOS 自带的 `launchd` 发现文件夹变化 → 按需启动 `TapLaunch Helper` → 执行 Mac 本地白名单里的动作 → 立刻退出。** 手机端只需要系统自带的“快捷指令”，Mac 端没有 TapLaunch 常驻进程占内存。
 
-> **先说明边界：** TapLaunch 只能操作一台**已经醒着、已登录、联网且 iCloud Drive 正在同步的 Mac**。它不能让睡眠中的 Mac 醒来，也不能给关机的 Mac 开机；它不是远程桌面，也不是任意命令执行器。详见 [睡眠、唤醒与边界](docs/WAKE_OPTIONS.md)。
+> **先说明边界：** TapLaunch 只能操作一台**已经醒着、已登录、联网且 iCloud Drive 正在同步的 Mac**。它不能让睡眠中的 Mac 醒来，也不能给关机的 Mac 开机；它不是远程桌面，也不是任意命令执行器。详见 [睡眠、唤醒与边界](docs/zh-CN/WAKE_OPTIONS.md)。
 
 ## 典型使用场景
 
@@ -60,7 +60,7 @@ flowchart LR
 4. 校验通过的按钮执行动作：`open -b <Bundle ID>` 打开或前置应用，`NSRunningApplication.terminate()` 请求正常退出；重启会等待应用退出后再打开。
 5. 日志写入对应按钮目录，Helper 随即退出。**不会留下常驻内存进程。**
 
-完整设计、状态校验和安全模型见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
+完整设计、状态校验和安全模型见 [docs/zh-CN/ARCHITECTURE.md](docs/zh-CN/ARCHITECTURE.md)。
 
 ## 安装与使用
 
@@ -132,7 +132,7 @@ open dist/TapLaunch.app
 
 ## 已知限制
 
-- **Mac 必须已经醒着、已登录、联网并同步 iCloud Drive。** 睡眠或关机的 Mac 无法收到 iCloud 文件事件。电源与唤醒方案见 [docs/WAKE_OPTIONS.md](docs/WAKE_OPTIONS.md)。
+- **Mac 必须已经醒着、已登录、联网并同步 iCloud Drive。** 睡眠或关机的 Mac 无法收到 iCloud 文件事件。电源与唤醒方案见 [docs/zh-CN/WAKE_OPTIONS.md](docs/zh-CN/WAKE_OPTIONS.md)。
 - **依赖 iCloud 同步**：延迟可能有几秒，也可能因网络、iCloud 队列或“优化存储”清理本地文件而丢失；手机端没有执行成功回执。
 - **退出/重启不是强制结束**：有未保存文档的 App 会停在保存对话框；退出 AI 助手可能中断会话或 agent，请提前保存。重启最多等待 20 秒。
 - **不是远程桌面、SSH 或通用自动化**：只支持白名单 App 动作，不接受手机传来的任意命令或脚本。
@@ -155,17 +155,18 @@ open dist/TapLaunch.app
 ├── scripts/                   # 构建、DMG、图标、快捷指令生成脚本
 ├── shortcuts/template.plist   # 原生快捷指令动作模板
 ├── tests/                     # 冒烟、清理、命名、协议与本地验证脚本
-├── docs/                      # 架构、开发、场景与电源说明
-├── README.md                  # 英文介绍页
+├── docs/                      # 英文文档
+├── docs/zh-CN/                # 中文文档
+├── README.md                  # 英文介绍页（默认）
 └── config.example.json        # 命令行 helper 示例配置
 ```
 
 ## 文档与开发
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)：组件、触发校验算法、共享 helper、快捷指令生成/清理、安全模型和 macOS 权限细节。
-- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)：构建流程、开发约束、测试、发布清单和隔离测试方法。
-- [docs/LANDSCAPE.md](docs/LANDSCAPE.md)：TapLaunch 在远程控制方案中的定位与竞品对比。
-- [docs/WAKE_OPTIONS.md](docs/WAKE_OPTIONS.md)：锁屏、睡眠、关机状态和保持 Mac 可达的方案。
+- [docs/zh-CN/ARCHITECTURE.md](docs/zh-CN/ARCHITECTURE.md)：组件、触发校验算法、共享 helper、快捷指令生成/清理、安全模型和 macOS 权限细节。
+- [docs/zh-CN/DEVELOPMENT.md](docs/zh-CN/DEVELOPMENT.md)：构建流程、开发约束、测试、发布清单和隔离测试方法。
+- [docs/zh-CN/LANDSCAPE.md](docs/zh-CN/LANDSCAPE.md)：TapLaunch 在远程控制方案中的定位与竞品对比。
+- [docs/zh-CN/WAKE_OPTIONS.md](docs/zh-CN/WAKE_OPTIONS.md)：锁屏、睡眠、关机状态和保持 Mac 可达的方案。
 
 快速验证（项目根目录）：
 
@@ -175,12 +176,12 @@ scripts/app.sh
 
 # 引擎冒烟测试（临时 home + 独立 launchd label，不改动真实按钮）
 swiftc -module-cache-path .build/modules -enable-bare-slash-regex \
-  app/Engine.swift tests/AppSmoke.swift -o .build/smoke
+  app/Localization.swift app/Engine.swift tests/AppSmoke.swift -o .build/smoke
 .build/smoke
 
 # 清理匹配测试
 swiftc -module-cache-path .build/modules -enable-bare-slash-regex \
-  app/Engine.swift app/ShortcutLibrary.swift tests/Cleanup.swift -o .build/test-cleanup
+  app/Localization.swift app/Engine.swift app/ShortcutLibrary.swift tests/Cleanup.swift -o .build/test-cleanup
 .build/test-cleanup
 
 # 配置校验、并发防重与 plist 检查
@@ -193,4 +194,4 @@ tests/check.sh
 
 ---
 
-**简体中文** · [English](README.md) · [架构原理](docs/ARCHITECTURE.md) · [开发指南](docs/DEVELOPMENT.md) · [方案对比](docs/LANDSCAPE.md) · [睡眠与唤醒](docs/WAKE_OPTIONS.md)
+**简体中文** · [English](README.md) · [架构原理](docs/zh-CN/ARCHITECTURE.md) · [开发指南](docs/zh-CN/DEVELOPMENT.md) · [方案对比](docs/zh-CN/LANDSCAPE.md) · [睡眠与唤醒](docs/zh-CN/WAKE_OPTIONS.md)

@@ -36,20 +36,22 @@ struct ModeOption: Identifiable {
     let colors: [Color]
 }
 
-let modeOptions: [ModeOption] = [
-    ModeOption(id: "open", name: "打开", short: "启动或聚焦应用",
-               blurb: "尚未运行则启动；已经运行则带到前台，不会关闭任何应用。",
-               symbol: "arrow.up.forward.app.fill", tint: Theme.accent,
-               colors: [Color(red: 0.310, green: 0.290, blue: 0.935), Color(red: 0.415, green: 0.290, blue: 0.950), Color(red: 0.600, green: 0.350, blue: 0.965)]),
-    ModeOption(id: "close", name: "退出", short: "请求应用正常退出",
-               blurb: "只向正在运行的目标应用发送正常退出请求；未保存的文档可能停在保存提示，不会强制结束进程。",
-               symbol: "power", tint: Color(red: 0.910, green: 0.360, blue: 0.420),
-               colors: [Color(red: 0.760, green: 0.260, blue: 0.430), Color(red: 0.880, green: 0.340, blue: 0.400), Color(red: 0.950, green: 0.480, blue: 0.330)]),
-    ModeOption(id: "restart", name: "重启", short: "退出后重新打开",
-               blurb: "先请求退出并等待应用关闭，再重新打开；最多等待 20 秒，不会强制结束进程。",
-               symbol: "arrow.clockwise", tint: Color(red: 0.090, green: 0.560, blue: 0.850),
-               colors: [Color(red: 0.070, green: 0.450, blue: 0.760), Color(red: 0.130, green: 0.520, blue: 0.860), Color(red: 0.360, green: 0.380, blue: 0.950)])
-]
+var modeOptions: [ModeOption] {
+    [
+        ModeOption(id: "open", name: L("Open"), short: L("Launch or focus an app"),
+                   blurb: L("Starts the app if it is not running; brings it to the front if it is. Never closes an app."),
+                   symbol: "arrow.up.forward.app.fill", tint: Theme.accent,
+                   colors: [Color(red: 0.310, green: 0.290, blue: 0.935), Color(red: 0.415, green: 0.290, blue: 0.950), Color(red: 0.600, green: 0.350, blue: 0.965)]),
+        ModeOption(id: "close", name: L("Quit"), short: L("Ask apps to quit normally"),
+                   blurb: L("Sends a normal quit request only to running target apps. Unsaved documents may leave a save prompt open; processes are never force-killed."),
+                   symbol: "power", tint: Color(red: 0.910, green: 0.360, blue: 0.420),
+                   colors: [Color(red: 0.760, green: 0.260, blue: 0.430), Color(red: 0.880, green: 0.340, blue: 0.400), Color(red: 0.950, green: 0.480, blue: 0.330)]),
+        ModeOption(id: "restart", name: L("Restart"), short: L("Quit, then reopen"),
+                   blurb: L("Requests a graceful quit, waits for the app to close, then reopens it. Waits at most 20 seconds and never force-kills."),
+                   symbol: "arrow.clockwise", tint: Color(red: 0.090, green: 0.560, blue: 0.850),
+                   colors: [Color(red: 0.070, green: 0.450, blue: 0.760), Color(red: 0.130, green: 0.520, blue: 0.860), Color(red: 0.360, green: 0.380, blue: 0.950)])
+    ]
+}
 
 func modeOption(_ id: String) -> ModeOption {
     modeOptions.first { $0.id == id } ?? modeOptions[0]

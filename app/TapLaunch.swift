@@ -28,8 +28,24 @@ struct AppStatusInfo {
     let symbol: String
 }
 
+enum ButtonTask: Hashable {
+    case install, pause, resume, delete, sign, test
+
+    var confirmTitle: String {
+        switch self {
+        case .install: return L("Confirm Install Listener")
+        case .pause: return L("Confirm Pause Listener")
+        case .resume: return L("Confirm Resume Listener")
+        case .delete: return L("Confirm Delete Button")
+        case .sign: return L("Confirm Generate Shortcut")
+        case .test: return L("Confirm Local Test")
+        }
+    }
+}
+
 struct Dashboard: View {
     let engine = Engine()
+    @AppStorage(L10n.defaultsKey) private var languageRaw = AppLanguage.english.rawValue
     @State var buttons: [ButtonSpec] = []
     @State var draft = ButtonSpec()
     struct Selection: Identifiable { let id = UUID(); let apps: [String] }
@@ -40,7 +56,7 @@ struct Dashboard: View {
     @State var cloud = false
     @State var message = ""
     @State var errorText = ""
-    @State var confirm = ""
+    @State var confirm: ButtonTask?
     @State var cleanup: CleanupRequest?
     @State var logs = false
     @State var logText = ""
@@ -51,11 +67,11 @@ struct Dashboard: View {
     var old: Bool { legacy && draft.id == chrome.id }
 
     var status: AppStatusInfo {
-        if old { return AppStatusInfo(text: "临时监听中", tint: Theme.warning, symbol: "bolt.fill") }
-        if saved == nil { return AppStatusInfo(text: "尚未安装", tint: .secondary, symbol: "circle.dashed") }
-        if saved?.enabled == false { return AppStatusInfo(text: "已暂停", tint: Theme.warning, symbol: "pause.fill") }
-        if running { return AppStatusInfo(text: "监听中", tint: Theme.success, symbol: "checkmark.circle.fill") }
-        return AppStatusInfo(text: "需修复", tint: Theme.danger, symbol: "exclamationmark.triangle.fill")
+        if old { return AppStatusInfo(text: L("Legacy Listener"), tint: Theme.warning, symbol: "bolt.fill") }
+        if saved == nil { return AppStatusInfo(text: L("Not Installed"), tint: .secondary, symbol: "circle.dashed") }
+        if saved?.enabled == false { return AppStatusInfo(text: L("Paused"), tint: Theme.warning, symbol: "pause.fill") }
+        if running { return AppStatusInfo(text: L("Listening"), tint: Theme.success, symbol: "checkmark.circle.fill") }
+        return AppStatusInfo(text: L("Needs Repair"), tint: Theme.danger, symbol: "exclamationmark.triangle.fill")
     }
 
     var listedButtons: [ButtonSpec] {
@@ -85,12 +101,12 @@ struct Dashboard: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.allowedContentTypes = [.applicationBundle]
         panel.allowsMultipleSelection = true
-        panel.prompt = join ? "加入组合" : "下一步"
-        panel.message = join ? "所选应用将共用当前按钮。" : "选择一个或多个应用，默认每个应用创建一条打开指令。"
+        panel.prompt = join ? L("Add to Group") : L("Next")
+        panel.message = join ? L("The selected apps will share the current button.") : L("Choose one or more apps. By default each app gets its own Open shortcut.")
         guard panel.runModal() == .OK else { return }
         var ids: [String] = []
         for url in panel.urls {
-            guard let id = Bundle(url: url)?.bundleIdentifier, appURL(id) != nil else { errorText = "无法通过 Bundle ID 找到应用"; return }
+            guard let id = Bundle(url: url)?.bundleIdentifier, appURL(id) != nil else { errorText = L("Could not locate the app by Bundle ID"); return }
             if !ids.contains(id) { ids.append(id) }
         }
         if !join {
@@ -103,7 +119,7 @@ struct Dashboard: View {
         }
     }
 
-    func perform(_ task: String, follow: Bool = false) {
+    func perform(_ task: ButtonTask, follow: Bool = false) {
         let b = draft
         let exportName = shortcutName
         let removedNames = follow ? engine.exports(for: b).union([exportName]) : []
@@ -113,41 +129,47 @@ struct Dashboard: View {
             do {
                 let result = try await Task.detached { [engine] () -> String in
                     switch task {
-                    case "删除":
+                    case .delete:
                         try engine.remove(b)
-                        return "已移除本机监听。iCloud 触发文件已保留。"
-                    case "签名": return try engine.sign(b, shortcutName: exportName).path
-                    case "测试":
+                        return L("Local listener removed. The iCloud trigger file was kept.")
+                    case .sign: return try engine.sign(b, shortcutName: exportName).path
+                    case .test:
                         let result = try engine.test(b)
-                        if result.isEmpty { return "没有需要退出的应用" }
-                        return result.contains("quit-requested") ? "已发送退出请求，请检查保存对话框。" : "已执行本机动作，请检查目标应用。"
-                    default:
+                        if result.isEmpty { return L("No running app needed to quit.") }
+                        return result.contains("quit-requested") ? L("Quit request sent. Check for a save dialog.") : L("Local action ran. Check the target app.")
+                    case .resume:
                         try engine.install(b)
-                        if task == "恢复监听" { return "已恢复监听。已有快捷指令可以继续使用。" }
-                        return b.enabled ? "Mac 监听已安装。首次使用请再点「生成快捷指令」并添加。" : "已暂停监听。手机按钮暂时不会触发 Mac 动作。"
+                        return L("Listener resumed. Existing shortcuts keep working.")
+                    case .pause:
+                        try engine.install(b)
+                        return L("Listener paused. iPhone buttons will not trigger Mac actions for now.")
+                    case .install:
+                        try engine.install(b)
+                        return b.enabled ? L("Mac listener installed. Next, click Generate Shortcut and add it on your iPhone.") : L("Listener paused. iPhone buttons will not trigger Mac actions for now.")
                     }
                 }.value
                 refresh()
-                if task == "删除" {
+                if task == .delete {
                     select(buttons.first ?? (legacy ? chrome : ButtonSpec()))
                     if follow { cleanup = CleanupRequest(names: removedNames) }
                 }
-                if task == "签名" {
+                if task == .sign {
                     if !NSWorkspace.shared.open(URL(fileURLWithPath: result)) {
                         NSWorkspace.shared.selectFile(result, inFileViewerRootedAtPath: "")
                     }
-                    message = "已生成「\(exportName)」。请在系统窗口点「添加快捷指令」。"
+                    message = Lf("Generated “%@”. Click Add Shortcut in the system window.", exportName)
                 } else { message = result }
             } catch {
-                if task == "暂停监听" || task == "恢复监听" { draft.enabled.toggle() }
-                errorText = error.localizedDescription + (task == "签名" ? "\n可手动创建「随机数 → 保存文件」，覆盖写入 Shortcuts/TapLaunch/\(b.id).txt。" : "")
+                if task == .pause || task == .resume { draft.enabled.toggle() }
+                errorText = error.localizedDescription + (task == .sign ? "\n" + Lf("You can create it manually: Random Number → Save File, overwrite Shortcuts/TapLaunch/%@.txt.", b.id) : "")
             }
             busy = false
         }
     }
 
-    func request(_ task: String) {
-        if task == "签名" || task == "删除" || (draft.mode != "open" && draft.enabled) || (old && task == "安装") {
+    func request(_ task: ButtonTask) {
+        let dangerousMode = draft.mode != "open" && draft.enabled && [.install, .resume, .test].contains(task)
+        if task == .sign || task == .delete || dangerousMode || (old && task == .install) {
             confirm = task
         } else { perform(task) }
     }
@@ -160,16 +182,22 @@ struct Dashboard: View {
 
     func openLogs() {
         logText = ["events.log", "errors.log"].map { name in
-            name + "\n" + ((try? String(contentsOf: engine.dir(draft).appendingPathComponent(name), encoding: .utf8))?.split(separator: "\n").suffix(40).joined(separator: "\n") ?? "暂无记录")
+            name + "\n" + ((try? String(contentsOf: engine.dir(draft).appendingPathComponent(name), encoding: .utf8))?.split(separator: "\n").suffix(40).joined(separator: "\n") ?? L("No records yet"))
         }.joined(separator: "\n\n")
         logs = true
     }
 
     var warning: String {
-        if confirm == "签名" { return "将生成「\(shortcutName)」。\n\n如果已添加过这个按钮，修改应用或动作后只需保存，旧指令继续有效。要更新旧名称，请在快捷指令 App 里重命名。重复导入可能产生副本。\n\nApple 会通过 iCloud 校验快捷指令副本。" }
-        if confirm == "删除" { return "将移除「\(draft.name)」的本机配置、监听、导出副本和日志。iCloud 触发文件保留。选择「删除并前往快捷指令」会查找匹配项，最终删除需在系统中确认。" }
-        return (old && confirm == "安装" ? "将用登录后自动加载的服务替换本次会话的 Chrome 测试监听。\n" : "") +
-            (draft.mode == "open" ? "" : "此动作可能退出应用。未保存的文档可能停在保存提示，iCloud 延迟可能导致稍后执行。不会强制结束进程。" + (draft.bundleIDs.contains("com.meta.endo") ? "\n退出 Muse 会让它的 agent 离线。" : ""))
+        switch confirm {
+        case .sign:
+            return Lf("Will generate “%@”.\n\nIf this button has already been added, changing apps or actions only requires saving; the existing shortcut keeps working. To update an old name, rename it in the Shortcuts app. Re-importing may create duplicates.\n\nApple validates the shortcut copy through iCloud.", shortcutName)
+        case .delete:
+            return Lf("Will remove “%@”'s local configuration, listener, exported shortcut, and logs. The iCloud trigger file is kept. Choosing Delete and Open Shortcuts will find matches; final deletion must be confirmed in the system window.", draft.name)
+        case .install, .pause, .resume, .test, .none:
+            let legacyNote = (old && confirm == .install) ? L("The session-only Chrome test listener will be replaced by a listener that loads at login.\n") : ""
+            let quitNote = draft.mode == "open" ? "" : L("This action may quit apps. Unsaved documents may leave a save prompt open, and iCloud delays may run the action later. Processes are never force-killed.") + (draft.bundleIDs.contains("com.meta.endo") ? "\n" + L("Quitting Muse will take its agent offline.") : "")
+            return legacyNote + quitNote
+        }
     }
 
     // MARK: Sidebar
@@ -183,7 +211,7 @@ struct Dashboard: View {
                     BrandMark(size: 40)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("TapLaunch").font(.system(size: 20, weight: .heavy, design: .rounded))
-                        Text("轻点，即达 Mac").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                        Text(L("Tap, and your Mac responds")).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                     }
                 }
                 .padding(.top, 46)
@@ -192,7 +220,7 @@ struct Dashboard: View {
                 Button { choose() } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "plus.circle.fill").font(.system(size: 14, weight: .semibold))
-                        Text("选择应用").font(.system(size: 13.5, weight: .semibold))
+                        Text(L("Choose Apps")).font(.system(size: 13.5, weight: .semibold))
                         Spacer()
                         Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).opacity(0.65)
                     }
@@ -208,7 +236,7 @@ struct Dashboard: View {
                 .padding(.top, 22)
 
                 HStack {
-                    Text("我的按钮").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(L("My Buttons")).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
                     Spacer()
                     Text("\(listedButtons.count)").font(.system(size: 10.5, weight: .bold)).foregroundStyle(.secondary)
                         .padding(.horizontal, 7).padding(.vertical, 2)
@@ -239,7 +267,7 @@ struct Dashboard: View {
     var sidebarFooter: some View {
         VStack(alignment: .leading, spacing: 2) {
             Divider().opacity(0.5).padding(.horizontal, 16).padding(.bottom, 6)
-            SidebarUtility(symbol: "trash", title: "清理残留快捷指令", tint: .secondary) {
+            SidebarUtility(symbol: "trash", title: L("Clean Up Leftover Shortcuts"), tint: .secondary) {
                 cleanup = CleanupRequest(names: nil)
             }
             HStack(spacing: 9) {
@@ -247,7 +275,7 @@ struct Dashboard: View {
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(cloud ? Theme.accent : Theme.warning)
                     .frame(width: 20)
-                Text(cloud ? "iCloud 目录已就绪" : "未找到 iCloud 目录")
+                Text(cloud ? L("iCloud folder ready") : L("iCloud folder not found"))
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(cloud ? Color.secondary : Theme.warning)
                 Spacer()
@@ -256,19 +284,29 @@ struct Dashboard: View {
             .padding(.horizontal, 10)
             .frame(height: 32)
 
-            SidebarUtility(symbol: "folder", title: "在访达中查看触发文件", tint: .secondary, disabled: !engine.exists(engine.folder)) {
+            SidebarUtility(symbol: "folder", title: L("Reveal Trigger Files in Finder"), tint: .secondary, disabled: !engine.exists(engine.folder)) {
                 let file = engine.trigger(draft)
                 NSWorkspace.shared.activateFileViewerSelecting([engine.exists(file) ? file : engine.folder])
             }
+            Picker(L("Language"), selection: $languageRaw) {
+                ForEach(AppLanguage.allCases) { language in
+                    Text(language.nativeName).tag(language.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .controlSize(.small)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
             HStack {
                 Text("v\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                 Spacer()
-                Text("按需唤醒 · 不驻留")
+                Text(L("On demand · Zero resident"))
             }
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(.tertiary)
             .padding(.horizontal, 12)
-            .padding(.top, 8)
+            .padding(.top, 6)
         }
         .padding(.bottom, 12)
     }
@@ -291,9 +329,9 @@ struct Dashboard: View {
                     )
             }
             VStack(spacing: 8) {
-                Text("把 iPhone 变成 Mac 的遥控器")
+                Text(L("Turn your iPhone into a Mac remote"))
                     .font(.system(size: 25, weight: .bold, design: .rounded))
-                Text("在手机上轻点一下，就能打开、退出或重启 Mac 应用。\n每个应用自动生成一条快捷指令，也可以把多个应用组合在一起。")
+                Text(L("Tap once on your phone to open, quit, or restart Mac apps.\nEach app gets its own generated shortcut, or combine several apps into one."))
                     .font(.system(size: 13.5))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -303,16 +341,16 @@ struct Dashboard: View {
             Button { choose() } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "plus")
-                    Text("选择应用开始配置")
+                    Text(L("Choose Apps to Get Started"))
                 }
             }
             .buttonStyle(GradientButtonStyle(height: 44))
             .controlSize(.large)
 
             HStack(spacing: 10) {
-                Chip(symbol: "app.badge.checkmark", text: "每个应用一条指令")
-                Chip(symbol: "icloud.fill", text: "通过 iCloud 同步")
-                Chip(symbol: "bolt.fill", text: "关窗后按需运行")
+                Chip(symbol: "app.badge.checkmark", text: L("One shortcut per app"))
+                Chip(symbol: "icloud.fill", text: L("Syncs through iCloud"))
+                Chip(symbol: "bolt.fill", text: L("Runs on demand after closing"))
             }
             .padding(.top, 2)
         }
@@ -326,9 +364,9 @@ struct Dashboard: View {
     var header: some View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(saved == nil && !old ? "新建按钮" : "按钮设置")
+                Text(saved == nil && !old ? L("New Button") : L("Button Settings"))
                     .font(.system(size: 25, weight: .bold, design: .rounded))
-                Text(old ? "旧版临时监听，可安装为登录后自动加载的按钮。" : saved == nil ? "确认后会安装监听并生成对应的快捷指令。" : "调整名称、动作或目标应用，保存后原有快捷指令继续有效。")
+                Text(old ? L("Legacy session-only listener. You can install it as a button that loads at login.") : saved == nil ? L("After confirming, TapLaunch installs the listener and generates the matching shortcut.") : L("Adjust the name, action, or target apps. After saving, existing shortcuts keep working."))
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -338,18 +376,18 @@ struct Dashboard: View {
             if saved != nil {
                 Button {
                     draft.enabled.toggle()
-                    request(draft.enabled ? "恢复监听" : "暂停监听")
+                    request(draft.enabled ? .resume : .pause)
                 } label: {
-                    Label(draft.enabled ? "暂停监听" : "恢复监听", systemImage: draft.enabled ? "pause.fill" : "play.fill")
+                    Label(draft.enabled ? L("Pause Listener") : L("Resume Listener"), systemImage: draft.enabled ? "pause.fill" : "play.fill")
                         .font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(TintButtonStyle(tint: draft.enabled ? .secondary : Theme.accent))
                 .disabled(changed)
-                .help("只控制 Mac 是否响应这个快捷指令，不会启动或退出应用。")
+                .help(L("Only controls whether the Mac responds to this shortcut. It does not launch or quit apps."))
             }
-            IconButton(symbol: "arrow.clockwise", help: "检查状态") {
+            IconButton(symbol: "arrow.clockwise", help: L("Check Status")) {
                 refresh()
-                message = "已检查 iCloud 目录、服务注册和触发文件。"
+                message = L("Checked the iCloud folder, service registration, and trigger file.")
             }
         }
     }
@@ -362,11 +400,11 @@ struct Dashboard: View {
         Card {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(spacing: 8) {
-                    Text("本机名称").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(L("Button Name")).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
                     Spacer()
                     Text("\(draft.name.count) / 60").font(.system(size: 10.5, weight: .medium).monospacedDigit()).foregroundStyle(.tertiary)
                 }
-                TextField("例如，开始工作", text: $draft.name)
+                TextField(L("For example, Start Work"), text: $draft.name)
                     .textFieldStyle(.plain)
                     .font(.system(size: 15, weight: .medium))
                     .padding(.horizontal, 13)
@@ -376,7 +414,7 @@ struct Dashboard: View {
 
                 Divider().opacity(0.55)
 
-                Text("执行动作").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
+                Text(L("Action")).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     ForEach(modeOptions) { option in
                         ModeCard(option: option, selected: draft.mode == option.id) { draft.mode = option.id }
@@ -397,29 +435,29 @@ struct Dashboard: View {
         Card {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(spacing: 8) {
-                    Text("目标应用").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
+                    Text(L("Target Apps")).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
                     Text("\(draft.bundleIDs.count)").font(.system(size: 10.5, weight: .bold)).foregroundStyle(Theme.accent)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Theme.accent.opacity(0.11), in: Capsule())
                     Spacer()
                     if draft.bundleIDs.count > 1 {
-                        Button("另建独立打开指令") { setup = Selection(apps: draft.bundleIDs) }
+                        Button(L("Create Separate Open Shortcuts")) { setup = Selection(apps: draft.bundleIDs) }
                             .buttonStyle(TintButtonStyle(tint: Theme.accent))
-                            .help("保留当前组合，并为每个应用各生成一条独立打开指令。")
+                            .help(L("Keep the current group and create a separate Open shortcut for each app."))
                     }
                     Button { choose(join: true) } label: {
-                        Label("加入组合", systemImage: "plus").font(.system(size: 12, weight: .semibold))
+                        Label(L("Add to Group"), systemImage: "plus").font(.system(size: 12, weight: .semibold))
                     }
                     .buttonStyle(TintButtonStyle(tint: Theme.accent))
-                    .help("把更多应用加入当前按钮，它们将共用一条快捷指令。")
+                    .help(L("Add more apps to this button. They will share one shortcut."))
                 }
 
                 if draft.bundleIDs.isEmpty {
                     Button { choose(join: true) } label: {
                         VStack(spacing: 6) {
                             Image(systemName: "plus.circle.fill").font(.system(size: 24))
-                            Text("还没有目标应用").font(.system(size: 13, weight: .semibold))
-                            Text("点击选择要控制的 Mac 应用").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            Text(L("No target apps yet")).font(.system(size: 13, weight: .semibold))
+                            Text(L("Click to choose Mac apps to control")).font(.system(size: 11.5)).foregroundStyle(.secondary)
                         }
                         .foregroundStyle(Theme.accent)
                         .frame(maxWidth: .infinity)
@@ -445,8 +483,8 @@ struct Dashboard: View {
                 HStack(alignment: .top, spacing: 12) {
                     IconTile(symbol: "iphone", tint: Theme.accent, size: 38)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("快捷指令导出名称").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
-                        Text(draft.bundleIDs.isEmpty ? "选择应用后自动命名" : shortcutName)
+                        Text(L("Shortcut Export Name")).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(.secondary)
+                        Text(draft.bundleIDs.isEmpty ? L("Named automatically after choosing an app") : shortcutName)
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(draft.bundleIDs.isEmpty ? Color.secondary : Theme.accent)
                             .textSelection(.enabled)
@@ -454,15 +492,15 @@ struct Dashboard: View {
                     }
                     Spacer(minLength: 8)
                     Button {
-                        copy(shortcutName, done: "名称已复制，可在快捷指令 App 中重命名已有指令。")
+                        copy(shortcutName, done: L("Name copied. You can use it to rename an existing shortcut in the Shortcuts app."))
                     } label: {
-                        Label("复制名称", systemImage: "doc.on.doc")
+                        Label(L("Copy Name"), systemImage: "doc.on.doc")
                     }
                     .buttonStyle(TintButtonStyle(tint: Theme.accent))
                     .disabled(draft.bundleIDs.isEmpty)
                 }
 
-                Text(draft.bundleIDs.count > 1 ? "这些应用共用一个按钮和一个触发文件。想分开控制，点「另建独立打开指令」。" : "每个按钮对应一条快捷指令和一个触发文件。保存修改后，已有指令继续有效。需要更新旧名称时，可复制名称到快捷指令 App。")
+                Text(draft.bundleIDs.count > 1 ? L("These apps share one button and one trigger file. To control them separately, click Create Separate Open Shortcuts.") : L("Each button maps to one shortcut and one trigger file. After saving changes, existing shortcuts keep working. To update an old name, copy it into the Shortcuts app."))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineSpacing(2)
@@ -470,7 +508,7 @@ struct Dashboard: View {
 
                 HStack(spacing: 8) {
                     Chip(symbol: "doc.fill", text: draft.id + ".txt", tint: .secondary)
-                    Chip(symbol: "sparkles", text: "来源 · 动作 · 应用", tint: .secondary)
+                    Chip(symbol: "sparkles", text: L("Source · Action · App"), tint: .secondary)
                     Spacer(minLength: 0)
                 }
             }
@@ -512,15 +550,15 @@ struct Dashboard: View {
     }
 
     @ViewBuilder var installButton: some View {
-        let label = Label(changed ? (saved == nil ? "安装监听" : "保存修改") : "修复监听", systemImage: changed ? "arrow.down.circle.fill" : "wrench.and.screwdriver.fill")
+        let label = Label(changed ? (saved == nil ? L("Install Listener") : L("Save Changes")) : L("Repair Listener"), systemImage: changed ? "arrow.down.circle.fill" : "wrench.and.screwdriver.fill")
         if changed {
-            Button { request("安装") } label: { label }
+            Button { request(.install) } label: { label }
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.accent)
                 .controlSize(.large)
                 .disabled(!draft.valid)
         } else {
-            Button { request("安装") } label: { label }
+            Button { request(.install) } label: { label }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .disabled(!draft.valid || !draft.enabled)
@@ -532,37 +570,37 @@ struct Dashboard: View {
             Divider().opacity(0.55)
             HStack(spacing: 10) {
                 if saved != nil {
-                    Button { request("删除") } label: {
-                        Label("删除按钮", systemImage: "trash")
+                    Button { request(.delete) } label: {
+                        Label(L("Delete Button"), systemImage: "trash")
                     }
                     .buttonStyle(TintButtonStyle(tint: Theme.danger))
                     .disabled(changed)
-                    .help("先保存修改，再删除按钮")
+                    .help(L("Save changes before deleting the button"))
                     Button { openLogs() } label: {
-                        Label("日志", systemImage: "doc.text.magnifyingglass")
+                        Label(L("Logs"), systemImage: "doc.text.magnifyingglass")
                     }
                     .buttonStyle(TintButtonStyle(tint: .secondary))
                 }
                 Spacer(minLength: 8)
                 if busy { ProgressView().controlSize(.small).padding(.trailing, 2) }
-                Button { request("测试") } label: {
-                    Label("本机测试", systemImage: "play.fill")
+                Button { request(.test) } label: {
+                    Label(L("Local Test"), systemImage: "play.fill")
                 }
                 .buttonStyle(TintButtonStyle(tint: Theme.accent))
                 .controlSize(.large)
                 .disabled(!draft.valid)
-                .help("立即在当前 Mac 上执行一次，不经过 iCloud。")
+                .help(L("Run the action once on this Mac immediately, without iCloud."))
 
                 installButton
 
-                Button { request("签名") } label: {
-                    Label("生成快捷指令", systemImage: "wand.and.stars")
+                Button { request(.sign) } label: {
+                    Label(L("Generate Shortcut"), systemImage: "wand.and.stars")
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.accent)
                 .controlSize(.large)
                 .disabled(changed || !draft.enabled)
-                .help(changed ? "请先保存修改" : "生成带 Apple 签名的 iPhone 快捷指令")
+                .help(changed ? L("Save changes first") : L("Generate an iPhone shortcut signed by Apple"))
             }
             .padding(.horizontal, 24)
             .padding(.vertical, 13)
@@ -586,6 +624,7 @@ struct Dashboard: View {
             }
         }
         .disabled(busy)
+        .id(languageRaw)
         .onAppear {
             refresh()
             if let b = buttons.first { select(b) } else if legacy { select(chrome) }
@@ -597,15 +636,15 @@ struct Dashboard: View {
             }
             .tint(Theme.accent)
         }
-        .alert("操作未完成", isPresented: Binding(get: { !errorText.isEmpty }, set: { if !$0 { errorText = "" } })) {
-            Button("好") {}
+        .alert(L("Operation Failed"), isPresented: Binding(get: { !errorText.isEmpty }, set: { if !$0 { errorText = "" } })) {
+            Button(L("OK")) {}
         } message: { Text(errorText) }
-        .alert("确认" + confirm, isPresented: Binding(get: { !confirm.isEmpty }, set: { if !$0 { confirm = "" } })) {
-            Button("取消", role: .cancel) { if confirm == "恢复监听" { draft.enabled = false } }
-            if confirm == "删除" {
-                Button("删除并前往快捷指令", role: .destructive) { perform("删除", follow: true) }
-                Button("仅删除本机按钮", role: .destructive) { perform("删除") }
-            } else { Button("继续") { perform(confirm) } }
+        .alert(confirm?.confirmTitle ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } })) {
+            Button(L("Cancel"), role: .cancel) { if confirm == .resume { draft.enabled = false } }
+            if confirm == .delete {
+                Button(L("Delete and Open Shortcuts"), role: .destructive) { perform(.delete, follow: true) }
+                Button(L("Delete Local Button Only"), role: .destructive) { perform(.delete) }
+            } else if let task = confirm { Button(L("Continue")) { perform(task) } }
         } message: { Text(warning) }
         .sheet(item: $cleanup) { Cleanup(request: $0).tint(Theme.accent) }
         .sheet(isPresented: $logs) { LogsSheet(logText: logText) { logs = false } }
@@ -624,11 +663,11 @@ struct SidebarRow: View {
             HStack(spacing: 10) {
                 AppIcon(id: button.bundleIDs.first ?? "", size: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(button.name.isEmpty ? "未命名按钮" : button.name)
+                    Text(button.name.isEmpty ? L("Untitled Button") : button.name)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text("\(button.operation) · \(button.bundleIDs.count) 个应用")
+                    Text(Lf("%@ · %@", button.operation, appCountText(button.bundleIDs.count)))
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -640,7 +679,7 @@ struct SidebarRow: View {
                         .foregroundStyle(Theme.warning)
                         .frame(width: 18, height: 18)
                         .background(Theme.warning.opacity(0.14), in: Circle())
-                        .help("已暂停监听")
+                        .help(L("Listener paused"))
                 }
             }
             .padding(.horizontal, 9)
@@ -731,14 +770,14 @@ struct HeroCard: View {
                 .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 4)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(draft.name.isEmpty ? "新建按钮" : draft.name)
+                    Text(draft.name.isEmpty ? L("New Button") : draft.name)
                         .font(.system(size: 24, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     HStack(spacing: 6) {
                         Image(systemName: option.symbol).font(.system(size: 10.5, weight: .semibold))
-                        Text("\(option.name) · \(count) 个应用 · 1 条快捷指令")
+                        Text(Lf("%@ · %@ · 1 shortcut", option.name, appCountText(count)))
                             .font(.system(size: 12.5, weight: .medium))
                     }
                     .foregroundStyle(.white.opacity(0.82))
@@ -840,7 +879,7 @@ struct TargetAppRow: View {
             }
             .buttonStyle(.plain)
             .onHover { hover = $0 }
-            .help("从该按钮移除")
+            .help(L("Remove from this button"))
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
@@ -858,7 +897,7 @@ struct LogsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top) {
-                SheetHeader(symbol: "doc.text.magnifyingglass", title: "运行日志", subtitle: "每个按钮最近的 40 条记录 · 时间为 UTC")
+                SheetHeader(symbol: "doc.text.magnifyingglass", title: L("Run Logs"), subtitle: L("Last 40 records per button · Times are UTC"))
                 Spacer(minLength: 12)
                 Button {
                     NSPasteboard.general.clearContents()
@@ -866,7 +905,7 @@ struct LogsSheet: View {
                     copied = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { copied = false }
                 } label: {
-                    Label(copied ? "已复制" : "复制日志", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    Label(copied ? L("Copied") : L("Copy Logs"), systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .buttonStyle(TintButtonStyle(tint: Theme.accent))
             }
@@ -883,7 +922,7 @@ struct LogsSheet: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.07), lineWidth: 1))
             HStack {
                 Spacer()
-                Button("完成") { close() }
+                Button(L("Done")) { close() }
                     .buttonStyle(GradientButtonStyle(height: 36))
                     .keyboardShortcut(.defaultAction)
             }

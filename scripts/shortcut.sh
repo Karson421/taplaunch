@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ $# != 3 || ( $1 != --local && $1 != --sign ) || -z $3 || $3 == */* ]]; then
-    echo '用法：scripts/shortcut.sh --local|--sign 动作ID "按钮名称"' >&2
+    echo 'Usage: scripts/shortcut.sh --local|--sign ACTION_ID "Shortcut Name"' >&2
     exit 1
 fi
 mkdir -p .build
@@ -14,9 +14,9 @@ input="$dir/$3.shortcut"
 plutil -lint "$input"
 if [[ $1 == --sign ]]; then
     output="shortcuts/$3.shortcut"
-    if [[ -e "$output" ]]; then echo "文件已存在：$output" >&2; exit 1; fi
+    if [[ -e "$output" ]]; then echo "File already exists: $output" >&2; exit 1; fi
     mkdir "$dir/signed"
-    echo '正在使用 Apple 服务校验快捷指令副本'
+    echo 'Requesting Apple validation for the shortcut copy'
     /usr/bin/shortcuts sign --mode anyone --input "$input" --output "$dir/signed/$3.shortcut"
     input="$dir/signed/$3.shortcut"
 else

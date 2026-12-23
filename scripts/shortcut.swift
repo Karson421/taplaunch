@@ -26,6 +26,6 @@ func generate() throws {
 }
 
 do { try generate() } catch {
-    FileHandle.standardError.write(Data("生成失败，请检查动作 ID、模板及输出路径：\(error)\n".utf8))
+    FileHandle.standardError.write(Data("Generation failed. Check the action ID, template, and output path: \(error)\n".utf8))
     exit(1)
 }

@@ -23,12 +23,12 @@ cat > "$c/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>local.taplaunch.desktop</string>
 <key>CFBundleName</key><string>TapLaunch</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.4.1</string>
-<key>CFBundleVersion</key><string>10</string>
+<key>CFBundleShortVersionString</key><string>0.5.0</string>
+<key>CFBundleVersion</key><string>11</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSUbiquitousContainersUsageDescription</key><string>为每个按钮创建独立的 iCloud 触发文件。</string>
+<key>NSUbiquitousContainersUsageDescription</key><string>Creates a separate iCloud trigger file for each button.</string>
 </dict></plist>
 PLIST
 plutil -lint "$c/Info.plist"

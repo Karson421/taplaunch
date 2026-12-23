@@ -59,9 +59,9 @@ struct Cleanup: View {
                 loaded = true
                 if let item = pending {
                     if !all.contains(where: { $0.id == item.id }) {
-                        info = "已确认「\(item.name)」已从 Mac 快捷指令库移除。"
+                        info = Lf("Confirmed: “%@” has been removed from the Mac shortcut library.", item.name)
                         pending = nil
-                    } else { info = "「\(item.name)」仍在快捷指令库中。可再次前往或稍后刷新。" }
+                    } else { info = Lf("“%@” is still in the shortcut library. Try locating it again or refresh later.", item.name) }
                 }
                 automatic = AXIsProcessTrusted()
                 if let item = resume, automatic, (candidates.contains(item) || item == testItem) {
@@ -69,7 +69,7 @@ struct Cleanup: View {
                 } else if jump, let item = candidates.first {
                     await locate(item)
                 }
-            } catch { loaded = false; items = []; info = "无法核对快捷指令库。\(error.localizedDescription)" }
+            } catch { loaded = false; items = []; info = Lf("Could not check the shortcut library. %@", error.localizedDescription) }
         }
     }
 
@@ -81,12 +81,12 @@ struct Cleanup: View {
         }
     }
 
-    var titleText: String { request.names == nil ? "清理残留快捷指令" : "已删除 Mac 按钮" }
+    var titleText: String { request.names == nil ? L("Clean Up Leftover Shortcuts") : L("Mac Button Deleted") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             SheetHeader(symbol: "sparkles", title: titleText,
-                        subtitle: "按导出名称查找可能的残留项。改过名的指令可能不会显示；删除会同步到同一 iCloud 账户的其他设备，请核对后再继续。",
+                        subtitle: L("Find possible leftover shortcuts by export name. Renamed shortcuts may not appear; deletion syncs to other devices on the same iCloud account, so check carefully before continuing."),
                         tint: Theme.accent)
 
             if loaded && items.isEmpty {
@@ -96,8 +96,8 @@ struct Cleanup: View {
                         Image(systemName: "checkmark.seal.fill").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.success)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("未发现匹配的残留指令").font(.system(size: 13.5, weight: .semibold))
-                        Text(request.names == nil ? "快捷指令库很干净，没有需要清理的 TapLaunch 指令。" : "对应的快捷指令已不在 Mac 快捷指令库中。")
+                        Text(L("No matching leftover shortcuts found")).font(.system(size: 13.5, weight: .semibold))
+                        Text(request.names == nil ? L("The shortcut library is clean; there are no TapLaunch shortcuts to clean up.") : L("The matching shortcut is no longer in the Mac shortcut library."))
                             .font(.system(size: 11.5)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
@@ -121,13 +121,13 @@ struct Cleanup: View {
                                 .textSelection(.enabled)
                                 .lineLimit(2)
                             Spacer(minLength: 8)
-                            Button("复制名称") {
+                            Button(L("Copy Name")) {
                                 NSPasteboard.general.clearContents()
                                 NSPasteboard.general.setString(item.name, forType: .string)
                             }
                             .buttonStyle(TintButtonStyle(tint: .secondary))
                             Button { visit(item) } label: {
-                                Label("定位并删除…", systemImage: "scope")
+                                Label(L("Locate and Delete…"), systemImage: "scope")
                             }
                             .buttonStyle(GradientButtonStyle(colors: [Theme.danger, Color(red: 0.96, green: 0.42, blue: 0.34)], height: 34))
                         }
@@ -143,12 +143,12 @@ struct Cleanup: View {
                         HStack(alignment: .top, spacing: 9) {
                             Image(systemName: "accessibility").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.warning).padding(.top, 1)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("自动定位需要辅助功能权限").font(.system(size: 12.5, weight: .semibold))
-                                Text("授权后回到此窗口会自动继续。也可以复制名称，在快捷指令 App 中手动删除。")
+                                Text(L("Auto-locate needs Accessibility permission")).font(.system(size: 12.5, weight: .semibold))
+                                Text(L("After granting permission, return to this window to continue automatically. You can also copy the name and delete it manually in the Shortcuts app."))
                                     .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                             }
                         }
-                        Button("请求辅助功能权限…") { permission = true }
+                        Button(L("Request Accessibility Permission…")) { permission = true }
                             .buttonStyle(TintButtonStyle(tint: Theme.warning))
                     }
                     .padding(13)
@@ -163,7 +163,7 @@ struct Cleanup: View {
                 HStack(spacing: 8) {
                     Image(systemName: automatic ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
                         .foregroundStyle(automatic ? Theme.success : Theme.warning)
-                    Text(automatic ? "辅助功能已授权" : "辅助功能未授权")
+                    Text(automatic ? L("Accessibility granted") : L("Accessibility not granted"))
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                     Spacer()
                     Menu {
@@ -171,11 +171,11 @@ struct Cleanup: View {
                             Button(option.name) { testItem = option; testPrompt = true }
                         }
                     } label: {
-                        Label("测试自动定位…", systemImage: "scope").font(.system(size: 12, weight: .semibold))
+                        Label(L("Test Auto-Locate…"), systemImage: "scope").font(.system(size: 12, weight: .semibold))
                     }
                     .menuStyle(.borderlessButton)
                     .fixedSize()
-                    .help("只打开系统删除确认框，不实际删除快捷指令")
+                    .help(L("Only opens the system delete confirmation; does not delete the shortcut"))
                 }
             }
 
@@ -195,9 +195,9 @@ struct Cleanup: View {
             HStack(spacing: 10) {
                 if busy { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("刷新") { scan() }
+                Button(L("Refresh")) { scan() }
                     .buttonStyle(TintButtonStyle(tint: Theme.accent))
-                Button("完成") { dismiss() }
+                Button(L("Done")) { dismiss() }
                     .buttonStyle(GradientButtonStyle(height: 36))
                     .keyboardShortcut(.defaultAction)
             }
@@ -208,21 +208,21 @@ struct Cleanup: View {
         .disabled(busy)
         .onAppear { scan() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in scan() }
-        .alert("允许 TapLaunch 操作快捷指令窗口？", isPresented: $permission) {
-            Button("取消", role: .cancel) { resume = nil }
-            Button("前往授权") {
+        .alert(L("Allow TapLaunch to operate the Shortcuts window?"), isPresented: $permission) {
+            Button(L("Cancel"), role: .cancel) { resume = nil }
+            Button(L("Open Permission Settings")) {
                 let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
                 automatic = AXIsProcessTrustedWithOptions(options as CFDictionary)
                 if !automatic, let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
                     NSWorkspace.shared.open(url)
                 }
             }
-        } message: { Text("辅助功能允许读取和控制其他应用界面。在「系统设置 → 隐私与安全性 → 辅助功能」中允许 TapLaunch，回到这里自动继续定位。最后一次删除由你确认。") }
-        .alert("测试定位「\(testItem?.name ?? "")」？", isPresented: $testPrompt) {
-            Button("取消", role: .cancel) {}
-            Button("开始测试") { if let testItem { visit(testItem) } }
+        } message: { Text(L("Accessibility allows reading and controlling other apps' interfaces. Allow TapLaunch in System Settings → Privacy & Security → Accessibility, then return here to continue locating. You confirm the final deletion.")) }
+        .alert(Lf("Test locating “%@”?", testItem?.name ?? ""), isPresented: $testPrompt) {
+            Button(L("Cancel"), role: .cancel) {}
+            Button(L("Start Test")) { if let testItem { visit(testItem) } }
         } message: {
-            Text("只打开系统删除确认框，不移除本机按钮。请在快捷指令中选择「取消」。")
+            Text(L("Only opens the system delete confirmation; the local button is not removed. Choose Cancel in Shortcuts."))
         }
     }
 }

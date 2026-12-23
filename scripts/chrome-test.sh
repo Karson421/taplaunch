@@ -16,7 +16,7 @@ case ${1:-} in
         tail -n 10 "$dir/events.log" "$dir/errors.log"
         exit 0 ;;
     start) ;;
-    *) echo '用法：scripts/chrome-test.sh start|status|stop'; exit 1 ;;
+    *) echo 'Usage: scripts/chrome-test.sh start|status|stop'; exit 1 ;;
 esac
 if launchctl print "$target" >/dev/null 2>&1; then exec "$0" status; fi
 test -f "$trigger"

@@ -23,6 +23,16 @@ struct Config: Decodable {
     let actions: [Action]
 }
 
+// Follow the app's saved language preference without requiring the app to be running.
+func helperPrefersChinese() -> Bool {
+    UserDefaults(suiteName: "local.taplaunch.desktop")?.string(forKey: "TapLaunchLanguage") == "zh-Hans"
+}
+
+func htext(_ english: String, _ chinese: String) -> String {
+    helperPrefersChinese() ? chinese : english
+}
+
+
 struct Failure: Error, CustomStringConvertible {
     let description: String
     init(_ message: String) { description = message }
@@ -32,14 +42,14 @@ func load(_ root: URL) throws -> [Action] {
     let data = try Data(contentsOf: root.appendingPathComponent("config.json"))
     let config = try JSONDecoder().decode(Config.self, from: data)
     var seen = Set<String>()
-    guard config.version == 1, !config.actions.isEmpty else { throw Failure("需要版本 1 和至少一个动作") }
+    guard config.version == 1, !config.actions.isEmpty else { throw Failure(htext("Version 1 and at least one action are required", "需要版本 1 和至少一个动作")) }
     for action in config.actions {
         guard action.id.wholeMatch(of: /[a-z0-9][a-z0-9-]{0,62}/) != nil,
               seen.insert(action.id).inserted, !action.bundleIDs.isEmpty,
               Set(action.bundleIDs).count == action.bundleIDs.count,
               action.bundleIDs.allSatisfy({ $0.wholeMatch(of: /[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+/) != nil }),
               (1...3600).contains(action.debounceSeconds)
-        else { throw Failure("请检查动作 ID、重复项、Bundle ID 和防重复秒数") }
+        else { throw Failure(htext("Check action IDs, duplicates, Bundle IDs, and debounce seconds", "请检查动作 ID、重复项、Bundle ID 和防重复秒数")) }
     }
     return config.actions.filter(\.enabled)
 }
@@ -66,7 +76,7 @@ func locate(_ id: String, root: URL) throws -> LocatedAction {
             return LocatedAction(action: action, root: dir)
         }
     }
-    throw Failure("动作不存在或已禁用")
+    throw Failure(htext("Action does not exist or is disabled", "动作不存在或已禁用"))
 }
 
 func appendLog(_ url: URL, _ line: String) {
@@ -99,7 +109,7 @@ func generate(_ root: URL, actions: [Action]) throws {
 func fingerprint(_ url: URL) throws -> Data {
     var info = stat()
     guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
-        throw Failure("无法取得触发文件元数据，拒绝执行")
+        throw Failure(htext("Could not read trigger file metadata; refusing to run", "无法取得触发文件元数据，拒绝执行"))
     }
     return Data("\(info.st_ino):\(info.st_mtimespec.tv_sec):\(info.st_mtimespec.tv_nsec)".utf8)
 }
@@ -107,9 +117,9 @@ func fingerprint(_ url: URL) throws -> Data {
 func accept(_ action: Action, root: URL, simulation: Bool, trigger: URL?) throws -> Bool {
     let file = root.appendingPathComponent((simulation ? "sim-" : "live-") + action.id + ".last")
     let fd = open(file.path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
-    guard fd >= 0 else { throw Failure("不能打开防重复记录") }
+    guard fd >= 0 else { throw Failure(htext("Could not open debounce record", "不能打开防重复记录")) }
     defer { close(fd) }
-    guard flock(fd, LOCK_EX) == 0 else { throw Failure("不能锁定防重复记录") }
+    guard flock(fd, LOCK_EX) == 0 else { throw Failure(htext("Could not lock debounce record", "不能锁定防重复记录")) }
     let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
     if let trigger {
         let stamp = root.appendingPathComponent(action.id + ".stamp")
@@ -121,7 +131,7 @@ func accept(_ action: Action, root: URL, simulation: Bool, trigger: URL?) throws
                 let parts = String(decoding: data, as: UTF8.self).split(separator: ":")
                 guard parts.count == 3, let sec = Int64(parts[1]), let ns = Int64(parts[2]),
                       (0...9000000000).contains(sec), (0..<1000000000).contains(ns)
-                else { throw Failure("时间记录异常，请修复按钮") }
+                else { throw Failure(htext("Invalid timestamp record; repair the button", "时间记录异常，请修复按钮")) }
                 return sec * 1000000000 + ns
             }
             let modified = try time(current)
@@ -148,10 +158,10 @@ func execute(_ action: Action) throws -> [String] {
     let (mode, ids) = action.plan(running: Set(apps.compactMap(\.bundleIdentifier)))
     var lines: [String] = []
     if mode == .restart {
-        for app in apps where !app.terminate() { throw Failure("应用拒绝退出") }
+        for app in apps where !app.terminate() { throw Failure(htext("App refused to quit", "应用拒绝退出")) }
         let deadline = Date().addingTimeInterval(20)
         while apps.contains(where: { !$0.isTerminated }) {
-            guard Date() < deadline else { throw Failure("退出超时，请检查保存对话框") }
+            guard Date() < deadline else { throw Failure(htext("Quit timed out; check for a save dialog", "退出超时，请检查保存对话框")) }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
     }
@@ -162,11 +172,11 @@ func execute(_ action: Action) throws -> [String] {
             process.arguments = ["-b", id]
             try process.run()
             process.waitUntilExit()
-            guard process.terminationStatus == 0 else { throw Failure("打开失败：\(id)") }
+            guard process.terminationStatus == 0 else { throw Failure(htext("Open failed: ", "打开失败：") + id) }
             lines.append("opened \(id)")
         } else {
             for app in apps where app.bundleIdentifier == id {
-                guard app.terminate() else { throw Failure("退出请求被拒绝：\(id)") }
+                guard app.terminate() else { throw Failure(htext("Quit request refused: ", "退出请求被拒绝：") + id) }
                 lines.append("quit-requested \(id)")
             }
         }
@@ -185,8 +195,8 @@ func watchAll(root: URL, folder: URL) {
         do {
             actions = try load(dir)
         } catch {
-            appendLog(dir.appendingPathComponent("errors.log"), "\(Date()) 实验失败：\(error)")
-            print("实验失败：\(error)")
+            appendLog(dir.appendingPathComponent("errors.log"), "\(Date()) " + htext("Failed: ", "实验失败：") + "\(error)")
+            print(htext("Failed: ", "实验失败：") + "\(error)")
             continue
         }
         for action in actions where action.id == dir.lastPathComponent {
@@ -206,12 +216,12 @@ func watchAll(root: URL, folder: URL) {
                         print(line)
                     }
                 } catch {
-                    appendLog(dir.appendingPathComponent("errors.log"), "\(Date()) \(action.id) 实验失败：\(error)")
-                    print("实验失败：\(error)")
+                    appendLog(dir.appendingPathComponent("errors.log"), "\(Date()) \(action.id) " + htext("Failed: ", "实验失败：") + "\(error)")
+                    print(htext("Failed: ", "实验失败：") + "\(error)")
                 }
             } catch {
-                appendLog(dir.appendingPathComponent("errors.log"), "\(Date()) \(action.id) 实验失败：\(error)")
-                print("实验失败：\(error)")
+                appendLog(dir.appendingPathComponent("errors.log"), "\(Date()) \(action.id) " + htext("Failed: ", "实验失败：") + "\(error)")
+                print(htext("Failed: ", "实验失败：") + "\(error)")
             }
         }
     }
@@ -235,7 +245,7 @@ func run() throws {
         let actions = try load(root)
         return try generate(root, actions: actions)
     }
-    guard args.count >= 2 else { throw Failure("参数错误") }
+    guard args.count >= 2 else { throw Failure(htext("Invalid arguments", "参数错误")) }
     let located = try locate(args[1], root: root)
     let action = located.action
     let actionRoot = located.root
@@ -257,7 +267,7 @@ func run() throws {
         trigger = url
     case ("simulate", 2): trigger = actionRoot.appendingPathComponent(action.id + ".txt")
     case ("live", 2): trigger = nil
-    default: throw Failure("参数错误")
+    default: throw Failure(htext("Invalid arguments", "参数错误"))
     }
     let simulation = command == "simulate"
     guard try accept(action, root: actionRoot, simulation: simulation, trigger: trigger) else {
@@ -269,6 +279,6 @@ func run() throws {
 }
 
 do { try run() } catch {
-    FileHandle.standardError.write(Data("实验失败：\(error)\n".utf8))
+    FileHandle.standardError.write(Data((htext("Failed: ", "实验失败：") + "\(error)\n").utf8))
     exit(1)
 }

@@ -39,6 +39,7 @@ TapLaunch takes a deliberately small route: **an iPhone Shortcut writes a file i
 
 - **Zero resident process**: every button shares **one** on-demand `launchd` job named `TapLaunch Helper`. macOS starts it only when the iCloud `TapLaunch` folder changes, and it exits as soon as it finishes. The configuration app also quits when its last window closes.
 - **No iPhone app required**: buttons are system Shortcuts, so they work on the Home Screen, Lock Screen, Action Button, and with Siri.
+- **English-first bilingual UI**: the app defaults to English and can switch to Simplified Chinese from the language picker at the bottom of the sidebar.
 - **No server or account**: no vendor cloud, no VPN, no open ports, no telemetry, and no third-party dependencies. Trigger signals travel only through your own iCloud Drive.
 - **Native SwiftUI macOS app**: macOS 14+, about 1.8 MB for the app bundle, with a button library, action editor, app picker, logs, and leftover-shortcut cleanup.
 - **Automatic shortcut generation and signing**: pick apps and TapLaunch generates `.shortcut` files signed through Apple's `shortcuts sign --mode anyone`. Open the file and tap **Add Shortcut** to import it.
@@ -160,8 +161,9 @@ A button can target multiple apps. Each button triggers and debounces independen
 ├── scripts/                   # Build, DMG, icon, and shortcut generation scripts
 ├── shortcuts/template.plist   # Native Shortcuts action template
 ├── tests/                     # Smoke, cleanup, naming, protocol, and local verification scripts
-├── docs/                      # Architecture, development, landscape, and wake notes
-├── README.zh-CN.md            # Chinese introduction page
+├── docs/                      # English architecture, development, landscape, and wake docs
+├── docs/zh-CN/                # Simplified Chinese documentation
+├── README.zh-CN.md            # Simplified Chinese introduction page
 └── config.example.json        # Example config for the command-line helper
 ```
 
@@ -180,12 +182,12 @@ scripts/app.sh
 
 # Engine smoke tests (temporary home + unique launchd label; real buttons are untouched)
 swiftc -module-cache-path .build/modules -enable-bare-slash-regex \
-  app/Engine.swift tests/AppSmoke.swift -o .build/smoke
+  app/Localization.swift app/Engine.swift tests/AppSmoke.swift -o .build/smoke
 .build/smoke
 
 # Cleanup matching tests
 swiftc -module-cache-path .build/modules -enable-bare-slash-regex \
-  app/Engine.swift app/ShortcutLibrary.swift tests/Cleanup.swift -o .build/test-cleanup
+  app/Localization.swift app/Engine.swift app/ShortcutLibrary.swift tests/Cleanup.swift -o .build/test-cleanup
 .build/test-cleanup
 
 # Config validation, concurrency deduplication, and plist checks

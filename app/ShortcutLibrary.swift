@@ -28,7 +28,7 @@ extension Engine {
     func library() throws -> [LibraryItem] {
         let raw = try run("/usr/bin/shortcuts", ["list","--show-identifiers"])
         let items = LibraryItem.parse(raw)
-        guard raw.isEmpty || !items.isEmpty else { throw Problem("无法解析快捷指令列表") }
+        guard raw.isEmpty || !items.isEmpty else { throw Problem(L("Could not parse the shortcut list")) }
         return items
     }
 
