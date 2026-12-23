@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "actions": [
+    {
+      "id": "open-muse",
+      "name": "Open Muse",
+      "mode": "open",
+      "enabled": true,
+      "bundleIDs": ["com.meta.endo"],
+      "debounceSeconds": 10
+    },
+    {
+      "id": "close-chrome",
+      "name": "Close Chrome",
+      "mode": "close",
+      "enabled": true,
+      "bundleIDs": ["com.google.Chrome"],
+      "debounceSeconds": 10
+    },
+    {
+      "id": "work-mode",
+      "name": "Work Mode",
+      "mode": "open",
+      "enabled": true,
+      "bundleIDs": ["com.meta.endo", "com.google.Chrome"],
+      "debounceSeconds": 10
+    }
+  ]
+}

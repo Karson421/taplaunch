@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+dist/
+*.shortcut
+*.log
+config.json
+
+# Local-only planning, handoff and experiment notes
+DEV-BRIEF.md
+PLAN.md
+docs/phase0-experiment.md
+docs/power-wake.md
+docs/competitors.md
+docs/remote-control-landscape.md
